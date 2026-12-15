@@ -41,6 +41,13 @@
 (require 'flex-compile-manage)
 
 ;;; make file compiler
+
+;; the make-flex-compiler instance which started the compilation in a
+;; given buffer (set in `flex-compiler-run-make' and branched on in
+;; `flex-compiler-make-compiler-handle-finish')
+(defvar-local flex-compiler-make-owner nil
+  "The `make-flex-compiler' instance owning this compilation buffer.")
+
 (defclass make-flex-compiler (single-buffer-flex-compiler
 			      conf-file-flex-compiler)
   ((target :initarg :target
@@ -51,7 +58,13 @@
 	       :initform nil
 	       :type (or null string)
 	       :documentation "\
-The target used to run or test as the secondary compilation functionality."))
+The target used to run or test as the secondary compilation functionality.")
+   (finish-handler :initarg :finish-handler
+		       :initform nil
+		       :type (or null function)
+		       :documentation "\
+The partially applied `compilation-finish-functions' handler for this
+instance, memoized so repeated `add-hook' calls are idempotent."))
   ;; see `flex-compiler::config-persistent-doc'
   :method-invocation-order :c3
   :documentation "\
@@ -93,25 +106,35 @@ When setting the configuration file the target property is unset.")
 			   :props (append (plist-get slots :props) props))))
   (cl-call-next-method this slots))
 
-(defun flex-compiler-make-compiler-handle-finish (buffer status)
-  "Notify the make flex compiler instance of completion of the make compile.
-The `flex-compiler-make-compiler-finish' is called with STATUS.
-
-BUFFER, ignored."
-  (if (and (stringp status)
-	   (string-match "^exited abnormally with code \\([0-9]+\\)" status))
+(cl-defmethod flex-compiler-make-compiler-handle-finish
+  ((this make-flex-compiler) buffer status)
+  "Notify THIS compiler of completion of the make compile.
+BUFFER is the compilation buffer which finished; completions in
+buffers not owned by THIS compiler (see
+`flex-compiler-make-owner') are ignored.  STATUS is the completion
+status passed to `compilation-finish-functions'."
+  ;; the handler relays to THIS instance only when the finishing
+  ;; compilation buffer was started by THIS compiler instance (see
+  ;; `flex-compiler-make-owner')
+  (when (eq (buffer-local-value 'flex-compiler-make-owner buffer) this)
+    (when (and (stringp status)
+	       (string-match "^exited abnormally with code \\([0-9]+\\)" status))
       (setq status (string-to-number (match-string 1 status))))
-  (if (and (stringp status)
-	   (equal "finished" (string-trim status)))
+    (when (and (stringp status)
+	       (equal "finished" (string-trim status)))
       (setq status 0))
-  (flex-compiler-make-compiler-finish (flex-compiler-by-name "make") status))
+    (flex-compiler-make-compiler-finish this status)))
 
 (cl-defmethod flex-compiler-load-libraries ((this make-flex-compiler))
   "Load library `compile' for THIS compiler."
-  (ignore this)
   (require 'compile)
-  (add-hook 'compilation-finish-functions
-	    'flex-compiler-make-compiler-handle-finish))
+  ;; memoize the handler in a slot because this method runs on every
+  ;; activation, and a freshly built closure would never be `equal' to
+  ;; the one already on the hook (which would duplicate entries)
+  (unless (slot-value this 'finish-handler)
+    (setf (slot-value this 'finish-handler)
+	  (apply-partially #'flex-compiler-make-compiler-handle-finish this)))
+  (add-hook 'compilation-finish-functions (slot-value this 'finish-handler)))
 
 (cl-defmethod flex-compiler-make-compiler-finish ((this make-flex-compiler)
 						  status)
@@ -147,7 +170,14 @@ This is done by creating a command with `make' found in the executable path."
     ;; ignore annoying 'A compilation process is running; kill it? (yes or no)'
     ;; in latex override code eliminated in favor of `compilation-always-kill'
     (message "Compile command: %s" command)
-    (compile command)))
+    (prog1 (compile command)
+      ;; mark the new compilation buffer as owned by THIS instance so
+      ;; `flex-compiler-make-compiler-handle-finish' only relays
+      ;; completions originating from this compiler
+      (when-let* ((buf (and (processp (get-buffer-process (current-buffer)))
+			    (current-buffer))))
+	(with-current-buffer buf
+	  (setq flex-compiler-make-owner this))))))
 
 (cl-defmethod flex-compiler-makefile-targets ((this make-flex-compiler))
   "Return all targets supported by the set makefile on THIS compiler."
