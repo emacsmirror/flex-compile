@@ -6,6 +6,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 
 
 ## [Unreleased]
+### Added
+- `open-file` property on the `markdown-export` compiler to choose between
+  `default-org-mode`, `render-file`, and `none`, mirroring `org-export`.
 
 
 ## [1.9.0] - 2026-12-12

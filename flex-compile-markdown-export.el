@@ -36,6 +36,10 @@
 ;; unless the `css-file' property overrides it (the empty string disables
 ;; styling); see `flex-compiler-markdown-export-css'.
 ;;
+;; The `Render File' functionality for the `open-file' property displays the
+;; output using the `flex-compiler-markdown-export-render' method, whose default
+;; implementation opens the file in a browser via `browse-url-of-file'.
+;;
 ;; Rendering is not tied to any particular external program.  To render with
 ;; another, override the method outside this library.  For example, to use
 ;; the Python program at `https://github.com/plandes/rend' (installed with
@@ -51,6 +55,9 @@
 (require 'subr-x)
 (require 'flex-compile-manage)
 
+(config-manage-declare-functions
+ org-open-file)
+
 (defconst flex-compile-markdown-export--library-dir
   (file-name-directory (or load-file-name buffer-file-name))
   "Directory containing this library and its data files.")
@@ -65,6 +72,13 @@ The cascading style sheet embedded in the generated HTML output.  When nil
 use the bundled GitHub style sheet (see
 `flex-compiler-markdown-export-css'); when the empty string, use no style
 sheet.")
+   (open-file :initarg :open-file
+	      :initform 'default-org-mode
+	      :type symbol
+	      :documentation "\
+The method to open the file after exported.  When `render-file', the output is
+rendered by the `flex-compiler-markdown-export-render' method, which defaults
+to opening the file in a browser.")
    (output-directory :initarg :start-directory
 		     :initform nil
 		     :type (or null string)
@@ -90,12 +104,22 @@ browser.  Only HTML is currently supported.")
 (cl-defmethod initialize-instance ((this markdown-export-flex-compiler)
 				   &optional slots)
   "Initialize instance THIS with arguments SLOTS."
-  (let ((props (list (config-file-prop
+  (let* ((open-file-choices '(("Default Org Mode" . default-org-mode)
+			      ("Render File" . render-file)
+			      ("Do not open file" . none)))
+	 (props (list (config-file-prop
 		      :object-name 'css-file
 		      :prop-entry this
 		      :prompt "Cascading style sheet for the output (RET for GitHub default)"
 		      :required nil
 		      :input-type 'last)
+		     (config-choice-description-prop
+		      :object-name 'open-file
+		      :prompt "Open file after generated"
+		      :prop-entry this
+		      :choices open-file-choices
+		      :required t
+		      :input-type 'toggle)
 		     (config-directory-prop
 		      :object-name 'output-directory
 		      :prop-entry this
@@ -190,9 +214,15 @@ standalone document with all resources embedded.
 
 THIS is the object instance."
   (config-prop-entry-set-required this)
-  (with-slots (config-file frame-focus-command frame-focus-delay) this
+  (with-slots (config-file open-file frame-focus-command frame-focus-delay) this
     (let* ((css (flex-compiler-markdown-export-css this))
 	   (dst (flex-compiler-markdown-export-dest this))
+	   (open-fn (cl-case open-file
+		      (default-org-mode #'org-open-file)
+		      (render-file (lambda (file-name)
+				     (flex-compiler-markdown-export-render
+				      this file-name)))
+		      (none #'identity)))
 	   (args
 	    (append
 	     (list (or (executable-find "pandoc")
@@ -217,8 +247,8 @@ THIS is the object instance."
 	  (unless (zerop ret)
 	    (error "Pandoc exited with code %s" ret))))
       (message "Exported file to %s" dst)
-      ;; render the output in the browser
-      (flex-compiler-markdown-export-render this dst)
+      ;; call the function to open the file if configured
+      (funcall open-fn dst)
       (when (and frame-focus-command (not (string-empty-p frame-focus-command)))
 	(sit-for frame-focus-delay)
 	(with-temp-buffer

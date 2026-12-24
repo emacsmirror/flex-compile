@@ -395,6 +395,9 @@ Properties:
   * Config File: The file to use for *configuring* the compiler.
   * CSS File: The cascading style sheet embedded in the generated HTML.
     When nil the bundled GitHub style sheet is used; when empty, no styling.
+  * Open File: Whether to open the file after exported.  The `render-file'
+    option calls the `flex-compiler-markdown-export-render' method, which
+    defaults to showing the output with `browse-url-of-file'.
   * Output Directory: The output directory.
   * Frame Focus Command: 
     The command to refocus the Emacs frame after rendering the output (browser).
