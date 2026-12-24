@@ -2,7 +2,7 @@
 
 ;; Copyright (C) 2015 - 2026 Paul Landes
 
-;; Version: 1.9.0
+;; Version: 1.9.1
 ;; Author: Paul Landes
 ;; Maintainer: Paul Landes
 ;; Keywords: compilation integration processes

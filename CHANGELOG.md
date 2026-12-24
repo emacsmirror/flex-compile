@@ -6,6 +6,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 
 
 ## [Unreleased]
+
+
+## [1.9.1] - 2026-12-23
 ### Added
 - `open-file` property on the `markdown-export` compiler to choose between
   `default-org-mode`, `render-file`, and `none`, mirroring `org-export`.
@@ -211,7 +214,8 @@ Major refactoring: cleaned up compilation and *package-lint* warnings.
 First major release.
 
 
-[Unreleased]: https://github.com/plandes/flex-compile/compare/v1.9.0...HEAD
+[Unreleased]: https://github.com/plandes/flex-compile/compare/v1.9.1...HEAD
+[1.9.1]: https://github.com/plandes/flex-compile/compare/v1.9.0...v1.9.1
 [1.9.0]: https://github.com/plandes/flex-compile/compare/v1.8.1...v1.9.0
 [1.8.1]: https://github.com/plandes/flex-compile/compare/v1.8.0...v1.8.1
 [1.8.0]: https://github.com/plandes/flex-compile/compare/v1.7.2...v1.8.0
